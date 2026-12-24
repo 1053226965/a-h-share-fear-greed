@@ -248,6 +248,7 @@ def _compute_h_share_frame(data: Dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     close_hsi = _align_series(data["hkHSI"], dates, "close")
     close_tech = _align_series(data["hkHSTECH"], dates, "close", ffill=False)
+    chart_hsi = _align_series(data["hkHSI"], dates, "close", ffill=False)
     close_hscci = _align_series(data.get("hkHSCCI"), dates, "close", ffill=False)
     close_vhsi = _align_series(data.get("hkVHSI"), dates, "close", ffill=False)
     close_ah = _align_series(data.get("hkHSAHP"), dates, "close", ffill=False)
@@ -348,6 +349,8 @@ def _compute_h_share_frame(data: Dict[str, pd.DataFrame]) -> pd.DataFrame:
             "p_hsi": p_hsi.fillna(50.0).round(2).values,
             "p_hstech": p_hstech.fillna(50.0).round(2).values,
             "p_hscci": p_hscci.fillna(50.0).round(2).values,
+            "chart_hsi": chart_hsi.values,
+            "chart_hstech": close_tech.values,
         }
     )
     out.attrs["latest_sb_5d"] = latest_sb_5d
@@ -476,7 +479,13 @@ def _format_h_payload(df: pd.DataFrame, history_days: Optional[int]) -> Dict[str
 
     hist_df = df.iloc[-history_days:] if history_days else df
     history = [
-        {"date": str(r.date), "score": float(r.score), "hscei": round(float(r.close), 2)}
+        {
+            "date": str(r.date),
+            "score": float(r.score),
+            "hscei": round(float(r.close), 2),
+            "hsi": _opt_round(r.chart_hsi),
+            "hstech": _opt_round(r.chart_hstech),
+        }
         for r in hist_df.itertuples(index=False)
     ]
 
