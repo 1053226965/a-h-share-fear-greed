@@ -470,7 +470,7 @@
         <div class="card chart-card">
           <div class="chart-header">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <strong>H股 历史情绪指数 vs 恒生国企指数</strong>
+              <strong>H股 历史情绪指数 vs 市场指数</strong>
               <button class="reset-zoom-btn" onclick="resetChartZoom('H')">重置缩放</button>
             </div>
             <div class="chart-legend" id="legendH"></div>
@@ -731,7 +731,9 @@
         viewEnd: 0,
         series: [
           { key: "score", name: "情绪指数", color: "#38bdf8", axis: "left", visible: true },
-          { key: "hscei", name: "恒生国企指数", color: "#f59e0b", axis: "right", visible: true }
+          { key: "hscei", name: "恒生国企指数", color: "#f59e0b", axis: "right", visible: true },
+          { key: "hsi", name: "恒生指数", color: "#a78bfa", axis: "right", visible: true },
+          { key: "hstech", name: "恒生科技指数", color: "#22c55e", axis: "right", visible: true }
         ]
       }
     };
