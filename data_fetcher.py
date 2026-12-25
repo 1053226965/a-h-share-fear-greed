@@ -15,7 +15,7 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-CACHE_DIR = Path(__file__).resolve().parent / "cache"
+CACHE_DIR = Path(__file__).absolute().parent / "cache"
 
 # Tencent/Sina symbols -> (Eastmoney secid, Human name)
 INDEX_DEFINITIONS: Dict[str, tuple[str, str]] = {
