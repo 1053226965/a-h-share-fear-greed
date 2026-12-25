@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from sentiment_engine import analyze_markets, classify_sentiment
+from stock_screener import get_qualified_strategies
 
 
 def _make_trend_df(days: int, start_price: float, daily_drift: float, vol_scale: float = 1.0) -> pd.DataFrame:
@@ -69,6 +70,20 @@ class TestSentimentEngine(unittest.TestCase):
         self.assertEqual(len(res["h_share"]["model_breakdown"]["broad_pressure_items"]), 4)
         self.assertEqual(len(res["a_share"]["history"]), 60)
         self.assertEqual(len(res["h_share"]["history"]), 60)
+
+    def test_screener_min_win_rate_gate(self) -> None:
+        data = {
+            "sz399317": _make_trend_df(450, 4000.0, 0.0018),
+            "sh000300": _make_trend_df(450, 3500.0, 0.0015),
+            "sh000905": _make_trend_df(450, 5800.0, 0.0016),
+            "sz399006": _make_trend_df(450, 2000.0, 0.0017),
+            "hkHSCEI": _make_trend_df(450, 7500.0, 0.0014),
+            "hkHSI": _make_trend_df(450, 21000.0, 0.0012),
+        }
+        qualified = get_qualified_strategies(data, min_win_rate=60.0)
+        for m in ("A", "H"):
+            for item in qualified[m]:
+                self.assertGreater(item["win_rate"], 60.0)
 
 
 if __name__ == "__main__":
