@@ -403,6 +403,75 @@
       padding: 60px 20px;
       color: var(--muted);
     }
+
+    .screener-section {
+      margin-top: 24px;
+    }
+
+    .strat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 12px;
+      margin: 14px 0 18px;
+    }
+
+    .strat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .win-badge {
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .sig-tag {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      margin: 2px 4px 2px 0;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table.screener-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    table.screener-table th,
+    table.screener-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.screener-table th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    table.screener-table tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
   </style>
 </head>
 <body>
@@ -476,6 +545,28 @@
             <div class="chart-legend" id="legendH"></div>
           </div>
           <div class="chart-box" id="chartH"></div>
+        </div>
+      </div>
+
+      <div class="card screener-section">
+        <div class="chart-header">
+          <div>
+            <strong style="font-size:1.1rem;">高胜率技术指标选股（指数历史回测成功概率 &gt; 60%）</strong>
+            <div class="market-sub" id="screenerMeta">先在基准指数上回测筛选出胜率 &gt; 60% 的技术指标，再扫描近期触发买点信号的活跃A股与H股</div>
+          </div>
+          <div class="controls">
+            <div class="range-btns" id="screenerFilterBtns">
+              <button class="range-btn active" onclick="setScreenerFilter('ALL', this)">全部</button>
+              <button class="range-btn" onclick="setScreenerFilter('A股', this)">仅A股</button>
+              <button class="range-btn" onclick="setScreenerFilter('H股', this)">仅H股</button>
+            </div>
+            <button class="refresh-btn" id="screenerBtn" onclick="loadScreener(true)">扫描高胜率选股</button>
+          </div>
+        </div>
+
+        <div id="screenerStrategies" class="strat-grid"></div>
+        <div id="screenerBody" style="color:var(--muted);padding:18px 0;font-size:0.88rem;">
+          点击“扫描高胜率选股”或等待自动加载...
         </div>
       </div>
     </div>
@@ -1075,7 +1166,109 @@
       }
     }
 
-    loadData(false);
+    let screenerData = null;
+    let screenerFilter = "ALL";
+
+    function setScreenerFilter(market, btn) {
+      screenerFilter = market;
+      document.querySelectorAll("#screenerFilterBtns .range-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderScreener();
+    }
+
+    function renderScreener() {
+      if (!screenerData) return;
+      const meta = document.getElementById("screenerMeta");
+      const stratBox = document.getElementById("screenerStrategies");
+      const body = document.getElementById("screenerBody");
+
+      meta.textContent =
+        `更新于 ${screenerData.updated_at}${screenerData.cached ? " (缓存)" : " (实时)"} · ` +
+        `已扫描 A股 ${screenerData.scanned_counts.a_share} 只 / H股 ${screenerData.scanned_counts.h_share} 只`;
+
+      const allStrats = [
+        ...(screenerData.qualified_strategies.a_share || []),
+        ...(screenerData.qualified_strategies.h_share || []),
+      ];
+      stratBox.innerHTML = allStrats.map(s => `
+        <div class="strat-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+            <strong style="font-size:0.88rem;">[${s.market}] ${s.name}</strong>
+            <span class="win-badge">胜率 ${s.win_rate.toFixed(1)}%</span>
+          </div>
+          <div style="font-size:0.76rem;color:var(--muted);margin-bottom:4px;">
+            基准: ${s.benchmark} · ${s.horizon_days}日持有 · 样本 ${s.samples} 次 · 均收 ${s.avg_return_pct >= 0 ? "+" : ""}${s.avg_return_pct.toFixed(2)}%
+          </div>
+          <div style="font-size:0.76rem;color:var(--muted);">${s.desc}</div>
+        </div>
+      `).join("");
+
+      const picks = (screenerData.picks || []).filter(p => screenerFilter === "ALL" || p.market === screenerFilter);
+      if (!picks.length) {
+        body.innerHTML = `<div style="padding:16px;color:var(--muted);">当前过滤条件下近3个交易日暂无触发 >60% 胜率技术指标的标的。</div>`;
+        return;
+      }
+
+      const rowsHtml = picks.map(p => {
+        const chgCls = p.change_pct >= 0 ? "pos" : "neg";
+        const chgSign = p.change_pct >= 0 ? "+" : "";
+        const sigsHtml = p.matched_signals.map(sig =>
+          `<span class="sig-tag">${sig.strategy_name} (${sig.win_rate.toFixed(1)}% · ${sig.signal_date})</span>`
+        ).join("");
+        return `
+          <tr>
+            <td>${p.market}</td>
+            <td><strong>${p.code}</strong></td>
+            <td>${p.name}</td>
+            <td>${p.price.toFixed(2)}</td>
+            <td class="${chgCls}">${chgSign}${p.change_pct.toFixed(2)}%</td>
+            <td>${p.amount_yi.toFixed(2)} 亿</td>
+            <td>RSI ${p.rsi14.toFixed(1)} · J ${p.kdj_j.toFixed(1)} · Bias20 ${p.bias20 >= 0 ? "+" : ""}${p.bias20.toFixed(1)}%</td>
+            <td style="white-space:normal;min-width:260px;">${sigsHtml}</td>
+          </tr>
+        `;
+      }).join("");
+
+      body.innerHTML = `
+        <div class="table-wrap">
+          <table class="screener-table">
+            <thead>
+              <tr>
+                <th>市场</th>
+                <th>代码</th>
+                <th>名称</th>
+                <th>最新价</th>
+                <th>涨跌幅</th>
+                <th>成交额</th>
+                <th>技术指标快照</th>
+                <th>触发高胜率策略 (指数回测&gt;60%)</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadScreener(forceRefresh = false) {
+      const btn = document.getElementById("screenerBtn");
+      const body = document.getElementById("screenerBody");
+      btn.disabled = true;
+      body.textContent = "正在回测指数指标并扫描活跃A股与H股（约需3-8秒）...";
+      try {
+        const res = await fetch(`/api/screener?refresh=${forceRefresh ? "1" : "0"}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || data.error || "选股扫描失败");
+        screenerData = data;
+        renderScreener();
+      } catch (err) {
+        body.textContent = `选股加载失败: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadData(false).then(() => loadScreener(false));
   </script>
 </body>
 </html>
